@@ -26,9 +26,10 @@
   "vars": {
     // One-time, fixed $1.99 USD product for Mac and Windows downloads.
     // Download checkout returns 503 until this is set.
-    "POLAR_DOWNLOAD_PRODUCT_ID": "",
-    // One-time, custom-amount USD product for wish-list support.
-    "POLAR_SUPPORT_PRODUCT_ID": "2d5d0424-b023-44ec-ae4d-00165bcce0cc"
+    "POLAR_DOWNLOAD_PRODUCT_ID": "2d5d0424-b023-44ec-ae4d-00165bcce0cc",
+    // One-time, custom-amount USD product for wish-list support. Must not be
+    // the fixed-price download product. Support checkout returns 503 until set.
+    "POLAR_SUPPORT_PRODUCT_ID": "187c6cb2-53f3-41c8-9f37-6bbd07ff4d55"
   },
   "durable_objects": {
     "bindings": [
