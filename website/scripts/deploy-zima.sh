@@ -18,11 +18,15 @@ WORK=$(mktemp -d)
 ENVF=$(mktemp)
 chmod 600 "$ENVF"
 trap 'rm -rf "$WORK" "$ENVF"' EXIT
+# The default config folder (/DATA/.docker) isn't readable for this user,
+# which hides the buildx plugin that `docker build` needs.
+export DOCKER_CONFIG="$WORK/docker-config"
+mkdir -p "$DOCKER_CONFIG"
 
 echo "Building $REF…"
-git clone -q --depth 1 --branch "$REF" "$REPO" "$WORK"
-git -C "$WORK" log -1 --format='  commit %h %s'
-docker build -q -t "$NAME:next" "$WORK/website" >/dev/null
+git clone -q --depth 1 --branch "$REF" "$REPO" "$WORK/repo"
+git -C "$WORK/repo" log -1 --format='  commit %h %s'
+docker build -q -t "$NAME:next" "$WORK/repo/website" >/dev/null
 
 # ZimaHost keeps the project's environment variables; they never leave the board.
 curl -fsS "http://localhost:3000/api/projects/$PROJECT" |
