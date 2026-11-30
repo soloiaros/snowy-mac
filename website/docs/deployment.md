@@ -1,56 +1,54 @@
-# Cloudflare deployment
+# Deployment
 
-Production is **https://snowy.aauburn.com**, served by the `snowy` Worker with
-Cloudflare Static Assets. The Worker handles payment API routes and uses small SQLite Durable Objects
-for checkout idempotency, rate buckets and webhook deduplication. Static files
-still bypass Worker execution. There is no client analytics.
+Production is **https://snowy.aauburn.com**, served from a Zima Board 2 on the
+local network. Cloudflare Tunnel (`cloudflared`) carries traffic to Caddy,
+which proxies the hostname to the `zima-https-github-com-soloiaros-snowy-mac`
+container on port 4002 (`zima-network`). There is no client analytics.
+
+The container runs `server.mjs` (Node 22). It serves only what
+`scripts/build.mjs` ships (`index.html`, `styles.css`, `src/`, `assets/`,
+`windows/`) with the `/*` headers from `_headers`, and hands `/api/*` to the
+same payment Worker as the tests (`server/worker.js`), using an in-memory
+stand-in for Durable Objects. That state is lost on restart: checkout return
+links from before a restart can no longer be confirmed, and rate buckets reset.
 
 ## Publish
 
-Use Node.js 22 or later and an authorized Cloudflare account with access to the
-active `aauburn.com` zone. The checked-in account ID is a public identifier,
-not a credential.
+Push to `main`, then run the deploy script on the board:
 
 ```sh
-cd website
-npm ci
-npx wrangler whoami
-# Secrets must already exist: POLAR_ACCESS_TOKEN and POLAR_WEBHOOK_SECRET
-npm test
-npm run check
-npm run deploy:dry-run
-npm run deploy
+ssh archie@192.168.1.48 'sh -s' < website/scripts/deploy-zima.sh
 ```
 
-Wrangler is pinned as a development dependency. The deploy command rebuilds
-`dist` before upload. Authentication stays in Wrangler's local credential
-store; never add tokens to this repository. For unattended deployments, use a
-scoped account-owned API token in the CI secret store rather than committing
-OAuth credentials.
+It clones `main` (or `REF=<branch>`), builds `website/Dockerfile`, starts the
+new container with the project's environment variables from ZimaHost, and
+keeps the old one until the new one answers. A failed start rolls back. The
+previous image stays tagged `:previous`.
 
-`wrangler.jsonc` owns the exact `snowy.aauburn.com` Custom Domain. Cloudflare
-manages its DNS and HTTPS certificate. It does not modify other hostnames or
-any zone-wide settings. The `workers.dev` and version preview URLs are disabled.
-The earlier private Sites preview remains a separate publication.
+**Do not press Redeploy in ZimaHost for Snowy.** ZimaHost replaces the project's
+Dockerfile with its generic Node template, which expects `package.json` at the
+repository root, and it removes the running container before that build
+fails ("COPY failed: no source files were specified").
 
-## Delivery behavior
+## Configuration
 
-- Only `dist` is uploaded, excluding its private build marker.
-- `_headers` supplies the CSP, content-type protection, referrer policy, and
-  disabled camera/microphone/geolocation permissions.
-- Missing assets return 404; there is no application-shell fallback.
-- ETag/revalidation caching keeps unversioned JavaScript, CSS, and audio current
-  after deploys. The `no-transform` directive prevents zone-level automatic Web
-  Analytics script injection on this site, without changing other hostnames.
-  The small MP3 is loaded only after a user interaction.
-- Downloads cost $1.99 through Polar. The worker hands out release links only
-  after Polar confirms a paid checkout; see [payments](payments.md).
+Environment variables live in the ZimaHost project settings and override the
+product IDs in `wrangler.jsonc`:
 
-After deployment, verify the main page, JavaScript, SVG favicon, audio MIME/range
-responses, a missing-file 404, and that the price sheet opens Polar checkout. No app launch or performance
-benchmark is part of deployment verification.
+- `POLAR_DOWNLOAD_PRODUCT_ID`, `POLAR_SUPPORT_PRODUCT_ID`
+- `POLAR_ACCESS_TOKEN`, `POLAR_WEBHOOK_SECRET` (secrets; never in this repo)
 
-References: [Static Assets](https://developers.cloudflare.com/workers/static-assets/),
-[Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/),
-[asset headers](https://developers.cloudflare.com/workers/static-assets/headers/),
-[automatic analytics injection](https://developers.cloudflare.com/web-analytics/faq/).
+`wrangler.jsonc` must stay strict JSON (no comments), because `server.mjs`
+reads it with `JSON.parse`. The Cloudflare Worker settings in it are used for
+`npm run deploy:dry-run` only; `npm run deploy` is not how production ships.
+
+## Verify
+
+Before deploying: `npm test`, `npm run check`, and `npm run test:browser`
+against `npm run dev`. After deploying, check the main page, a versioned
+script (`/src/app.js?v=…`), `/windows/update.json`, a missing-file 404, and
+that the price sheet opens Polar checkout at $1.99 without paying.
+
+Cloudflare caches CSS and JavaScript for up to four hours while HTML is not
+cached. When a module changes, bump the `?v=` tag in `index.html` and in the
+imports that load it, so new HTML never runs old scripts.
