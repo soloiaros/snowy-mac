@@ -1,4 +1,6 @@
-import { setupDownloadFlow } from "./download-flow.js";
+// Changed modules carry a version so a cached copy (max-age 4h at the edge)
+// is never paired with newer HTML. Bump it when these modules change.
+import { setupDownloadFlow } from "./download-flow.js?v=2026-12-01";
 import { SnowEngine } from "./snow-engine.js";
 import { readPreferences, savePreferences } from "./preferences.js";
 import {
@@ -6,7 +8,7 @@ import {
   reflowWindowRect,
   normalizeWind,
   parseCommand,
-} from "./window-geometry.js";
+} from "./window-geometry.js?v=2026-12-01";
 
 const desktop = document.querySelector("#desktop");
 const canvas = document.querySelector("#snow");

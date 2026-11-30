@@ -1,4 +1,4 @@
-import { createDownloadIntent, createSupportIntent, isBuild } from "./payments.js";
+import { createDownloadIntent, createSupportIntent, isBuild } from "./payments.js?v=2026-12-01";
 
 const PRICE = "$1.99";
 
