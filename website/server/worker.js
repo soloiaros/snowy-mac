@@ -1,15 +1,23 @@
 import { Webhook } from 'standardwebhooks';
-import { DOWNLOADS, DOWNLOAD_URL, MAX_AMOUNT_CENTS } from '../src/payments.js';
+import { isBuild, MAX_AMOUNT_CENTS } from '../src/payments.js';
+import { downloadsFor } from './downloads.js';
 export const ORIGIN = 'https://snowy.aauburn.com';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export function json(data, status = 200) {
   return Response.json(data, { status, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' } });
 }
+// Downloads carry no amount: their fixed price lives on the Polar product.
+// Only wish-list support sends a custom amount.
 export function validateCheckout(value) {
-  return value && Object.keys(value).every(k => ['amountCents', 'context', 'requestId'].includes(k)) &&
-    Number.isSafeInteger(value.amountCents) && value.amountCents >= 0 && value.amountCents <= MAX_AMOUNT_CENTS &&
-    typeof value.context === 'string' && (value.context === 'support' || Object.hasOwn(DOWNLOADS, value.context)) &&
-    typeof value.requestId === 'string' && UUID.test(value.requestId);
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  if (!Object.keys(value).every(k => ['amountCents', 'context', 'requestId'].includes(k))) return false;
+  if (typeof value.requestId !== 'string' || !UUID.test(value.requestId)) return false;
+  if (value.context === 'support')
+    return Number.isSafeInteger(value.amountCents) && value.amountCents >= 1 && value.amountCents <= MAX_AMOUNT_CENTS;
+  return isBuild(value.context) && !Object.hasOwn(value, 'amountCents');
+}
+export function productFor(env, context) {
+  return context === 'support' ? env.POLAR_SUPPORT_PRODUCT_ID : env.POLAR_DOWNLOAD_PRODUCT_ID;
 }
 async function body(request, max) {
   if (Number(request.headers.get('content-length')) > max) throw Error('size');
@@ -54,8 +62,8 @@ export default {
         if (!request.headers.get('content-type')?.startsWith('application/json')) return json({error:'JSON required.'},415);
         if (!await limit(request,env,'checkout',15)) return json({error:'Please wait a minute before trying again.'},429);
         let value; try { value = JSON.parse(await body(request,1024)); } catch { return json({error:'Invalid request.'},400); }
-        if (!validateCheckout(value)) return json({error:'Choose a valid amount from $0 to $1,000.'},422);
-        if (value.amountCents === 0) return json({url:DOWNLOADS[value.context] ?? DOWNLOAD_URL,free:true});
+        if (!validateCheckout(value)) return json({error:'That checkout request isn’t valid. Reload and try again.'},422);
+        if (!productFor(env,value.context)) return json({error:'Checkout isn’t available right now. Please try again later.'},503);
         return state(env,`checkout:${value.requestId}`).fetch(new Request('https://internal/create',{method:'POST',body:JSON.stringify(value)}));
       }
       if (url.pathname === '/api/payment') {
@@ -72,12 +80,12 @@ export default {
           const raw = await body(request,262144);
           event = new Webhook(env.POLAR_WEBHOOK_SECRET).verify(raw, Object.fromEntries(request.headers));
         } catch { return json({error:'Invalid signature.'},403); }
-        // No fulfillment gate: Snowy is free. Only deduplicate authenticated events;
-        // order state is always retrieved directly from Polar on a payment return.
+        // Downloads are released on the return page, which retrieves checkout
+        // state directly from Polar. Webhooks are only authenticated and deduplicated.
         return state(env,`event:${id}`).fetch(new Request('https://internal/event',{method:'POST',body:JSON.stringify({ type: event.type })}));
       }
       return json({error:'Not found.'},404);
-    } catch { return json({error:'Payments are temporarily unavailable. You can still download for $0.'},503); }
+    } catch { return json({error:'Checkout is temporarily unavailable. Please try again in a few minutes.'},503); }
   },
 };
 
@@ -105,31 +113,36 @@ export class PaymentState {
       if (path === '/status') {
         if (!previous?.id) return json({error:'Checkout not found or expired.'},404);
         const checkout = await polar(this.env,`checkouts/${encodeURIComponent(previous.id)}`);
-        if (checkout.product_id !== this.env.POLAR_PRODUCT_ID || checkout.currency !== 'usd') return json({error:'Checkout mismatch.'},409);
-        return json({status:checkout.status,context:previous.context,amountCents:checkout.amount});
+        if (!checkout.product_id || checkout.product_id !== productFor(this.env,previous.context) || checkout.currency !== 'usd') return json({error:'Checkout mismatch.'},409);
+        const result = {status:checkout.status,context:previous.context,amountCents:checkout.amount};
+        // Release links only for a paid download, never for support or an open checkout.
+        const downloads = checkout.status === 'succeeded' ? downloadsFor(previous.context) : null;
+        return json(downloads ? {...result,downloads} : result);
       }
       const value = await request.json();
+      const amountCents = value.context === 'support' ? value.amountCents : null;
       if (previous) {
-        if (previous.amountCents !== value.amountCents || previous.context !== value.context) return json({error:'Choose a new checkout reference for a changed amount.'},409);
+        if ((previous.amountCents ?? null) !== amountCents || previous.context !== value.context) return json({error:'Choose a new checkout reference for a changed amount.'},409);
         if (previous.url) return json({url:previous.url});
-        return json({error:'This checkout attempt could not finish. Reload to try again, or download for $0.'},409);
+        return json({error:'This checkout attempt could not finish. Reload to try again.'},409);
       }
       // Persist before the provider request. An ambiguous timeout never causes a
       // second provider checkout when the browser retries the same reference.
-      await storage.put('checkout',{amountCents:value.amountCents,context:value.context});
+      await storage.put('checkout',{amountCents,context:value.context});
       await storage.setAlarm(Date.now()+86400000);
       try {
-        const build = value.context.startsWith('windows-') ? `&build=${value.context}` : '';
+        const context = `&for=${value.context}`;
         const checkout = await polar(this.env,'checkouts/',{method:'POST',body:JSON.stringify({
-          products:[this.env.POLAR_PRODUCT_ID],amount:value.amountCents,
-          success_url:`${ORIGIN}/?payment=${value.requestId}${build}`,
-          return_url:`${ORIGIN}/?payment_cancelled=1${build}`,
+          products:[productFor(this.env,value.context)],
+          ...(amountCents === null ? {} : {amount:amountCents}),
+          success_url:`${ORIGIN}/?payment=${value.requestId}${context}`,
+          return_url:`${ORIGIN}/?payment_cancelled=1${context}`,
           metadata:{snowy_context:value.context},allow_discount_codes:false,
         })});
         if (!checkoutURL(checkout.url) || !checkout.id) throw Error('provider url');
-        await storage.put('checkout',{id:checkout.id,url:checkout.url,amountCents:value.amountCents,context:value.context});
+        await storage.put('checkout',{id:checkout.id,url:checkout.url,amountCents,context:value.context});
         return json({url:checkout.url});
-      } catch (error) { console.error('Checkout provider error', error.name, 'provider request or response rejected'); return json({error:'Couldn’t open checkout. Reload to try again, or download for $0.'},503); }
+      } catch (error) { console.error('Checkout provider error', error.name, 'provider request or response rejected'); return json({error:'Couldn’t open checkout. Reload to try again.'},503); }
     });
   }
 }

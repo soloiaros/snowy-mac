@@ -74,6 +74,7 @@ try {
     await desktopCheck(run);
     await mobileCheck(run);
     await windowsCheckoutReturnCheck();
+    await paidReturnCheck();
     results.push({
       run,
       desktop: "passed",
@@ -156,7 +157,7 @@ async function connect(address) {
   };
 }
 
-async function page(width, height, mobile = false, path = "") {
+async function page(width, height, mobile = false, path = "", init = "") {
   const { browserContextId } = await client.send("Target.createBrowserContext");
   const { targetId } = await client.send("Target.createTarget", {
     url: "about:blank",
@@ -190,6 +191,7 @@ async function page(width, height, mobile = false, path = "") {
     throw new Error(`Condition did not become true: ${expression}`);
   };
   await send("Page.enable");
+  if (init) await send("Page.addScriptToEvaluateOnNewDocument", { source: init });
   await send("Runtime.enable");
   await send("Network.enable");
   await send("Emulation.setDeviceMetricsOverride", {
@@ -483,61 +485,60 @@ async function setAmount(p, selector, value) {
   await p.frame();
 }
 
+// A function, not a const: the checks run from the top of this module before
+// later declarations are initialized.
+function recordDownloads() {
+  return `(() => {
+  window.__snowyDownloads = [];
+  const click = HTMLAnchorElement.prototype.click;
+  HTMLAnchorElement.prototype.click = function () {
+    if ([".dmg", ".exe"].some(extension => this.href.endsWith(extension))) {
+      window.__snowyDownloads.push(this.href);
+      return;
+    }
+    return click.call(this);
+  };
+})();`;
+}
+
 async function downloadCheck(p, run, mobile = false) {
   await p.evaluate(`(() => {
-    window.__snowyDownloads = [];
+    ${recordDownloads()}
     window.__snowyCheckoutRequests = [];
     const originalFetch = window.fetch.bind(window);
     window.fetch = async (url, options) => {
       if (url === '/api/checkout') {
         window.__snowyCheckoutRequests.push(JSON.parse(options.body));
-        return Response.json({error:'Payments are temporarily unavailable. You can still download for $0.'}, {status:503});
+        return Response.json({error:'Checkout is temporarily unavailable. Please try again in a few minutes.'}, {status:503});
       }
       return originalFetch(url, options);
-    };
-    const click = HTMLAnchorElement.prototype.click;
-    HTMLAnchorElement.prototype.click = function () {
-      if (this.href.includes("/releases/") && [".dmg", ".exe"].some(extension => this.href.endsWith(extension))) {
-        window.__snowyDownloads.push(this.href);
-        return;
-      }
-      return click.call(this);
     };
     return true;
   })()`);
   const windowsBefore = await p.evaluate("SnowyDesktop.visibleWindowIDs");
+  assert.equal(await p.evaluate('document.querySelector("#windows-download").getAttribute("href")'), "#download-windows",
+    "A modified click on Windows Beta opens the price sheet, not a release page");
   await p.click("#windows-download");
   assert.ok(await p.evaluate('document.querySelector("#download-dialog").open && !document.querySelector("#windows-download-options").hidden'));
-  assert.equal(await p.evaluate('document.activeElement?.id'), "download-amount");
-  assert.equal(await p.evaluate('document.querySelector("#download-amount").value'), "2.99");
+  assert.equal(await p.evaluate("document.activeElement?.dataset.build"), "windows-x64");
   assert.deepEqual(
     await p.evaluate('[...document.querySelectorAll("#windows-download-options button[data-build]")].map(button => [button.dataset.build, button.textContent.trim()])'),
-    [["windows-x64", "Download x64"], ["windows-arm64", "Download ARM"]],
+    [["windows-x64", "Get x64"], ["windows-arm64", "Get ARM"]],
   );
-  await p.key("Enter", "Enter", 13);
-  assert.equal(await p.evaluate("document.activeElement?.dataset.build"), "windows-x64");
-  assert.equal(await p.evaluate("window.__snowyCheckoutRequests.length"), 0);
-  await p.click('[data-build="windows-x64"]');
-  assert.equal(await p.evaluate("window.__snowyCheckoutRequests.at(-1).context"), "windows-x64");
-  assert.equal(await p.evaluate("window.__snowyCheckoutRequests.at(-1).amountCents"), 299);
-  await p.click("#download-free");
-  const windowsBetaOpen = 'document.querySelector("#beta-dialog").open && !document.querySelector("#download-dialog").open && !document.querySelector("#windows-beta-description").hidden && document.querySelector("#mac-beta-description").hidden';
-  assert.ok(await p.evaluate(windowsBetaOpen));
-  await p.key("Escape", "Escape", 27);
-  assert.equal(await p.evaluate("document.activeElement?.id"), "windows-download");
-  await p.click("#windows-download");
-  await p.click('#download-dialog [data-amount="0"]');
+  assert.match(await p.evaluate('document.querySelector("#windows-download-hint").textContent'), /\$1\.99/);
   if (run === 1) await p.screenshot(mobile ? "mobile-windows-download" : "desktop-windows-download");
+  assert.equal(await p.evaluate("window.__snowyCheckoutRequests.length"), 0);
   await p.click('[data-build="windows-arm64"]');
-  assert.ok(await p.evaluate(windowsBetaOpen));
-  if (run === 1) await p.screenshot(mobile ? "mobile-windows-beta" : "desktop-windows-beta");
-  assert.equal(await p.evaluate("window.__snowyCheckoutRequests.length"), 1);
-  assert.deepEqual(
-    await p.evaluate('window.__snowyDownloads.map(url => url.split("/").at(-1))'),
-    ["Snowy-Setup-x64.exe", "Snowy-Setup-arm64.exe"],
-    "The free fallback keeps its build and $0 starts the selected installer without checkout",
+  assert.deepEqual(await p.evaluate("window.__snowyCheckoutRequests.at(-1)"),
+    { context: "windows-arm64", requestId: await p.evaluate("window.__snowyCheckoutRequests.at(-1).requestId") },
+    "A download checkout sends its build and never an amount");
+  assert.match(
+    await p.evaluate('document.querySelector("#download-feedback").textContent'),
+    /unavailable/i,
+    "Provider failure explains itself without offering a free download",
   );
-  await p.evaluate("window.__snowyDownloads = []; window.__snowyCheckoutRequests = [];");
+  assert.deepEqual(await p.evaluate("window.__snowyDownloads"), []);
+  assert.equal(await p.evaluate("document.querySelector('#download-free')"), null);
   await p.key("Escape", "Escape", 27);
   assert.equal(await p.evaluate("document.activeElement?.id"), "windows-download");
   await p.evaluate('location.hash = "download-windows"');
@@ -547,15 +548,9 @@ async function downloadCheck(p, run, mobile = false) {
   assert.deepEqual(await p.evaluate("SnowyDesktop.visibleWindowIDs"), windowsBefore);
   await p.click("#download");
   assert.ok(await p.evaluate('document.querySelector("#download-dialog").open && document.querySelector("#windows-download-options").hidden'));
-  assert.equal(
-    await p.evaluate('document.querySelector("#download-amount").value'),
-    "2.99",
-    "The download window suggests $2.99",
-  );
-  assert.ok(
-    await p.evaluate('document.querySelector("#download-dialog").contains(document.activeElement)'),
-    "Keyboard focus enters the download window",
-  );
+  assert.equal(await p.evaluate('document.querySelector("#download-submit").textContent'), "Buy for $1.99");
+  assert.equal(await p.evaluate("document.activeElement?.id"), "download-submit",
+    "Keyboard focus lands on the buy button");
   const modal = await p.bounds("#download-dialog");
   assert.ok(
     await p.evaluate('(() => { const r=document.querySelector("#download-dialog").getBoundingClientRect(); return r.x>=0 && r.right<=innerWidth && r.y>=0 && r.bottom<=innerHeight; })()'),
@@ -578,51 +573,15 @@ async function downloadCheck(p, run, mobile = false) {
 
   await p.click("#download");
   await p.click("#download-submit");
-  assert.equal(await p.evaluate("window.__snowyCheckoutRequests.at(-1).amountCents"), 299);
+  assert.equal(await p.evaluate("window.__snowyCheckoutRequests.at(-1).context"), "download");
+  assert.equal(await p.evaluate('"amountCents" in window.__snowyCheckoutRequests.at(-1)'), false);
   assert.match(
     await p.evaluate('document.querySelector("#download-feedback").textContent'),
-    /aren.t available|not available|unavailable|not connected|coming soon/i,
-    "Provider failure preserves a free fallback",
+    /unavailable/i,
   );
   assert.deepEqual(await p.evaluate("window.__snowyDownloads"), []);
   assert.equal(await p.evaluate("location.href"), baseURL);
-
-  await p.evaluate('document.querySelector("#download-feedback").textContent = ""; true');
-  await setAmount(p, "#download-amount", "-1");
-  await p.click("#download-submit");
-  assert.ok(
-    await p.evaluate('!document.querySelector("#download-form").checkValidity() || !!document.querySelector("#download-feedback").textContent.trim()'),
-    "Invalid amounts show feedback or native validation",
-  );
-  assert.deepEqual(await p.evaluate("window.__snowyDownloads"), []);
-
-  await p.click('#download-dialog [data-amount="0"]');
-  await p.click("#download-submit");
-  assert.deepEqual(
-    await p.evaluate("window.__snowyDownloads"),
-    ["https://github.com/soloiaros/snowy-mac/releases/latest/download/Snowy-macOS-arm64.dmg"],
-    "$0 immediately starts the DMG download without checkout",
-  );
-  assert.ok(await p.evaluate('document.querySelector("#beta-dialog").open && !document.querySelector("#download-dialog").open && !document.querySelector("#mac-beta-description").hidden && document.querySelector("#windows-beta-description").hidden'),
-    "Starting the download replaces the price sheet with the beta notice");
-  assert.ok(await p.evaluate('document.querySelector("#beta-actions button") === document.activeElement'),
-    "The beta notice focuses its dismiss button");
   await p.key("Escape", "Escape", 27);
-  assert.ok(!(await p.evaluate('document.querySelector("#beta-dialog").open')));
-  assert.deepEqual(await p.evaluate("SnowyDesktop.visibleWindowIDs"), windowsBefore,
-    "Dismissing the beta notice leaves the desktop windows alone");
-  assert.equal(await p.evaluate("document.activeElement?.id"), "download");
-  await p.click("#download");
-  await setAmount(p, "#download-amount", "5");
-  await p.click("#download-submit");
-  await p.click("#download-free");
-  assert.equal(
-    (await p.evaluate("window.__snowyDownloads")).length,
-    2,
-    "The free fallback starts a download even when a positive amount was entered",
-  );
-  assert.ok(await p.evaluate('document.querySelector("#beta-dialog").open'));
-  await p.click("#beta-actions button");
   const checkoutRequests = client.events.filter(
     (event) => event.sessionId === p.sessionId &&
       event.method === "Network.requestWillBeSent" &&
@@ -645,8 +604,8 @@ async function supportCheck(p) {
   await setAmount(p, "#support-amount", "0");
   await p.evaluate('document.querySelector("#support-form").requestSubmit(); true');
   await p.frame();
-  assert.equal((await p.evaluate("window.__snowyDownloads")).length, 2,
-    "A zero support amount does not initiate another download");
+  assert.deepEqual(await p.evaluate("window.__snowyDownloads"), [],
+    "A zero support amount does not start a download");
   await p.click('#window-letter [data-close]');
 
   const requestCount = await p.evaluate("window.__snowyCheckoutRequests.length");
@@ -708,11 +667,97 @@ async function mobileCheck(run) {
 }
 
 async function windowsCheckoutReturnCheck() {
-  const p = await page(390, 844, true, "?payment_cancelled=1&build=windows-arm64");
+  const p = await page(390, 844, true, "?payment_cancelled=1&for=windows-arm64");
   try {
     assert.ok(await p.evaluate('document.querySelector("#download-dialog").open && !document.querySelector("#windows-download-options").hidden'));
-    assert.equal(await p.evaluate('document.querySelector("#download-amount").value'), "0");
+    assert.equal(await p.evaluate('document.querySelector("[data-build=windows-x64]").textContent'), "Get x64");
     assert.match(await p.evaluate('document.querySelector("#download-feedback").textContent'), /checkout cancelled/i);
+    assert.equal(await p.evaluate("location.href"), baseURL);
+  } finally {
+    await p.close();
+  }
+}
+
+// A paid return is the only way the page learns a release URL. The status
+// route is mocked; release URLs here are placeholders, never fetched.
+function mockPaymentStatus(results) {
+  return `(() => {
+    ${recordDownloads()}
+    window.__snowyCheckoutRequests = [];
+    window.__snowyStatusResults = ${JSON.stringify(results)};
+    const originalFetch = window.fetch.bind(window);
+    window.fetch = async (url, options) => {
+      if (String(url).startsWith('/api/payment?ref=')) {
+        const next = window.__snowyStatusResults.length > 1 ? window.__snowyStatusResults.shift() : window.__snowyStatusResults[0];
+        return Response.json(next);
+      }
+      if (url === '/api/checkout') {
+        window.__snowyCheckoutRequests.push(JSON.parse(options.body));
+        return Response.json({error:'Unexpected checkout.'}, {status:500});
+      }
+      return originalFetch(url, options);
+    };
+  })();`;
+}
+
+async function paidReturnCheck() {
+  const ref = "6f1f8d0e-7c56-4f43-9a51-3b0f0c6c2d11";
+  const windowsDownloads = {
+    "windows-x64": "https://downloads.example/Snowy-Setup-x64.exe",
+    "windows-arm64": "https://downloads.example/Snowy-Setup-arm64.exe",
+  };
+  let p = await page(1440, 960, false, `?payment=${ref}&for=windows-arm64`, mockPaymentStatus([
+    { status: "open", context: "windows-arm64", amountCents: 199 },
+    { status: "succeeded", context: "windows-arm64", amountCents: 199, downloads: windowsDownloads },
+  ]));
+  try {
+    assert.ok(await p.evaluate('document.querySelector("#download-dialog").open && !document.querySelector("#windows-download-options").hidden'));
+    assert.ok(await p.evaluate('[...document.querySelectorAll("#windows-download-options button[data-build]")].every(button => button.disabled)'),
+      "Buy buttons are disabled while a payment is being confirmed");
+    await p.wait('/download is ready/i.test(document.querySelector("#download-feedback").textContent)');
+    assert.deepEqual(
+      await p.evaluate('[...document.querySelectorAll("#windows-download-options button[data-build]")].map(button => [button.textContent.trim(), button.disabled])'),
+      [["Download x64", false], ["Download ARM", false]],
+    );
+    await p.screenshot("desktop-paid-windows");
+    await p.click('[data-build="windows-x64"]');
+    assert.deepEqual(await p.evaluate("window.__snowyDownloads"), [windowsDownloads["windows-x64"]],
+      "A paid Windows checkout unlocks both installers");
+    assert.ok(await p.evaluate('document.querySelector("#beta-dialog").open && !document.querySelector("#windows-beta-description").hidden'));
+    assert.equal(await p.evaluate("window.__snowyCheckoutRequests.length"), 0);
+    assert.match(await p.evaluate("location.search"), new RegExp(`payment=${ref}`),
+      "A paid return keeps its reference so a reload can download again");
+    await p.key("Escape", "Escape", 27);
+    await p.click("#download");
+    assert.equal(await p.evaluate('document.querySelector("#download-submit").textContent'), "Buy for $1.99",
+      "A Windows purchase does not unlock the Mac download");
+  } finally {
+    await p.close();
+  }
+
+  const dmg = "https://downloads.example/Snowy-macOS-arm64.dmg";
+  p = await page(390, 844, true, `?payment=${ref}&for=download`, mockPaymentStatus([
+    { status: "succeeded", context: "download", amountCents: 199, downloads: { download: dmg } },
+  ]));
+  try {
+    await p.wait('/download is ready/i.test(document.querySelector("#download-feedback").textContent)');
+    assert.equal(await p.evaluate('document.querySelector("#download-submit").textContent'), "Download Snowy");
+    await p.screenshot("mobile-paid-mac");
+    await p.click("#download-submit");
+    assert.deepEqual(await p.evaluate("window.__snowyDownloads"), [dmg]);
+    assert.ok(await p.evaluate('document.querySelector("#beta-dialog").open && !document.querySelector("#mac-beta-description").hidden'));
+  } finally {
+    await p.close();
+  }
+
+  p = await page(1440, 960, false, `?payment=${ref}&for=support`, mockPaymentStatus([
+    { status: "succeeded", context: "support", amountCents: 500 },
+  ]));
+  try {
+    await p.wait('/thank you/i.test(document.querySelector("#support-feedback").textContent)');
+    assert.ok(await p.evaluate('SnowyDesktop.visibleWindowIDs.includes("letter") && !document.querySelector("#download-dialog").open'),
+      "A support return thanks the visitor in the wish list instead of the price sheet");
+    assert.deepEqual(await p.evaluate("window.__snowyDownloads"), []);
     assert.equal(await p.evaluate("location.href"), baseURL);
   } finally {
     await p.close();

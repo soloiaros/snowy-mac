@@ -78,7 +78,6 @@ const windPad = document.querySelector("#wind-pad");
 const windArrow = document.querySelector("#wind-arrow");
 const terminalInput = document.querySelector("#terminal-input");
 const terminalOutput = document.querySelector("#terminal-output");
-const repositoryURL = "https://github.com/soloiaros/snowy-mac";
 
 function persist() {
   savePreferences(storage, preferences);
@@ -792,7 +791,6 @@ document.querySelector("#terminal-form").addEventListener("submit", (event) => {
       terminalLine("snow     Make it a flurry.");
       terminalLine("calm     Put the wind down.");
       terminalLine("about    About Snowy.");
-      terminalLine("github   Open the source code.");
       terminalLine("defrost  Check the seasonal freezer.");
       break;
     case "clear":
@@ -812,13 +810,9 @@ document.querySelector("#terminal-form").addEventListener("submit", (event) => {
       break;
     case "about":
       terminalLine(
-        "Snowy is a little winter for your Mac. Free, open source, and entirely unnecessary.",
+        "Snowy is a little winter for your Mac. Small, snowy, and entirely unnecessary.",
       );
       terminalLine("macOS 14+ · Apple silicon");
-      break;
-    case "github":
-      window.open(repositoryURL, "_blank", "noopener,noreferrer");
-      terminalLine(repositoryURL);
       break;
     case "defrost":
     case "mariah":

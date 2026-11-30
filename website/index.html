@@ -13,12 +13,12 @@
     <meta name="theme-color" content="#102c4c" />
     <meta
       name="description"
-      content="Snowy brings interactive snow to Mac and Windows. It lands on windows, piles up, and sweeps away with your cursor. Free and open source."
+      content="Snowy brings interactive snow to Mac and Windows. It lands on windows, piles up, and sweeps away with your cursor."
     />
     <meta property="og:title" content="Snowy — a little winter for your desktop" />
     <meta
       property="og:description"
-      content="Your windows have a forecast. A free, open-source app for Mac and Windows, with an interactive desktop to play in."
+      content="Your windows have a forecast. A little app for Mac and Windows, with an interactive desktop to play in."
     />
     <meta property="og:type" content="website" />
     <title>Snowy — a little winter for your desktop</title>
@@ -35,13 +35,7 @@
       </button>
       <nav class="desktop-menu" aria-label="Snowy menu">
         <button data-open="readme">Read me</button
-        ><button data-open="weather">Weather</button
-        ><a
-          href="https://github.com/soloiaros/snowy-mac"
-          target="_blank"
-          rel="noopener noreferrer"
-          >Source</a
-        >
+        ><button data-open="weather">Weather</button>
       </nav>
       <div class="menu-right">
         <button data-open="letter">Wish list</button>
@@ -112,7 +106,7 @@
             >
             <a id="windows-download" class="aqua-button download-button" aria-haspopup="dialog"
               aria-controls="download-dialog"
-              href="https://github.com/soloiaros/snowy-mac/releases/tag/windows-v0.1.4.0">
+              href="#download-windows">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 3h8v8H3zm10 0h8v8h-8zM3 13h8v8H3zm10 0h8v8h-8z" /></svg>
               Windows Beta
             </a>
@@ -120,13 +114,7 @@
           <p class="download-detail">
             macOS 14+ on Apple silicon · Windows 11
           </p>
-          <a
-            class="quiet-link"
-            href="https://github.com/soloiaros/snowy-mac#build-it-yourself"
-            target="_blank"
-            rel="noopener noreferrer"
-            >Build it yourself</a
-          >
+          <p class="price-note">$1.99, one time · updates included</p>
         </div>
         <button
           class="resize-grip"
@@ -390,12 +378,7 @@
       </button>
       <span class="desktop-caption">Drag a window. Make a little weather.</span>
       <footer class="desktop-footer">
-        <a
-          href="https://github.com/soloiaros/snowy-mac"
-          target="_blank"
-          rel="noopener noreferrer"
-          >View on GitHub</a
-        ><button id="tidy-desktop">Tidy desktop</button>
+        <button id="tidy-desktop">Tidy desktop</button>
         <button data-play-mariah aria-label="Play the Mariah defrosting sound">Defrost Mariah</button>
       </footer>
     </main>
@@ -426,53 +409,34 @@
         ><span class="dock-tooltip">Terminal</span><i aria-hidden="true"></i>
       </button>
       <span class="dock-separator" aria-hidden="true"></span>
-      <a
-        class="dock-item"
-        href="https://github.com/soloiaros/snowy-mac"
-        aria-label="View Snowy source code on GitHub"
-        target="_blank"
-        rel="noopener noreferrer"
-        ><svg aria-hidden="true"><use href="./assets/icons.svg#code" /></svg
-        ><span class="dock-tooltip">Source code</span></a
-      >
       <button class="dock-item" id="clear-snow" aria-label="Clear settled snow">
         <svg aria-hidden="true"><use href="./assets/icons.svg#trash" /></svg
         ><span class="dock-tooltip">Clear snow</span>
       </button>
     </nav>
-    <dialog id="download-dialog" class="download-dialog" aria-labelledby="download-title" aria-describedby="download-description download-later">
+    <dialog id="download-dialog" class="download-dialog" aria-labelledby="download-title" aria-describedby="download-description">
       <header class="dialog-titlebar">
         <div class="traffic-lights"><button id="download-close" class="light close" aria-label="Close download window" type="button"></button></div>
-        <span>A little winter, your price</span>
+        <span>Get Snowy</span>
       </header>
       <div class="download-dialog-body">
         <svg class="dialog-app-icon" aria-hidden="true"><use href="./assets/icons.svg#snow" /></svg>
-        <h2 id="download-title">What feels right to you?</h2>
-        <p id="download-description">Snowy is yours at any price. Yes, $0 too.</p>
+        <h2 id="download-title">A little winter, $1.99</h2>
+        <p id="download-description">Pay once through Polar’s secure checkout. No subscription, and updates are included.</p>
         <form id="download-form" novalidate>
-          <label for="download-amount">Your price <span>(USD)</span></label>
-          <div class="amount-field download-amount-field"><span aria-hidden="true">$</span><input id="download-amount" name="amount" type="text" inputmode="decimal" maxlength="16" value="2.99" autocomplete="off" aria-describedby="download-feedback" autofocus /></div>
-          <div class="price-presets" role="group" aria-label="Suggested amounts in US dollars">
-            <button type="button" data-amount="0" aria-pressed="false">$0</button>
-            <button type="button" data-amount="1" aria-pressed="false">$1</button>
-            <button type="button" data-amount="2" aria-pressed="false">$2</button>
-            <button type="button" data-amount="5" aria-pressed="false">$5</button>
-          </div>
-          <p id="download-later">Try it first. If you enjoy the snow, you can always come back and donate later.</p>
           <p id="download-feedback" class="payment-feedback" role="status" hidden></p>
-          <button id="download-free" class="quiet-button" type="button" hidden>Download for $0 instead</button>
           <div id="windows-download-options" class="windows-download-options" role="group" aria-labelledby="windows-download-label" aria-describedby="windows-download-hint" hidden>
             <p id="windows-download-label">Choose your Windows installer</p>
-            <p id="windows-download-hint">Choose $0 to download right away.</p>
+            <p id="windows-download-hint">$1.99 at checkout. Afterwards, both installers are ready here.</p>
             <div class="windows-download-choice">
-              <button class="aqua-button" type="submit" data-build="windows-x64" aria-describedby="windows-x64-note">Download x64</button>
+              <button class="aqua-button" type="submit" data-build="windows-x64" data-label="x64" aria-describedby="windows-x64-note">Get x64</button>
               <p id="windows-x64-note" class="windows-architecture-note">
                 <strong>Most Windows PCs</strong>
                 <span>Intel or AMD</span>
               </p>
             </div>
             <div class="windows-download-choice">
-              <button class="aqua-button" type="submit" data-build="windows-arm64" aria-describedby="windows-arm-note">Download ARM</button>
+              <button class="aqua-button" type="submit" data-build="windows-arm64" data-label="ARM" aria-describedby="windows-arm-note">Get ARM</button>
               <p id="windows-arm-note" class="windows-architecture-note">
                 <strong>Windows on Arm</strong>
                 <span>Snapdragon and other Arm chips</span>
@@ -481,7 +445,7 @@
           </div>
           <div class="dialog-actions">
             <button id="download-cancel" class="mini-button" type="button">Cancel</button>
-            <button id="download-submit" class="aqua-button" type="submit">Support &amp; download</button>
+            <button id="download-submit" class="aqua-button" type="submit">Buy for $1.99</button>
           </div>
         </form>
         <p id="mac-install-detail" class="install-detail">Open the DMG, then drag Snowy into Applications.</p>
@@ -509,10 +473,8 @@
     <div id="cursor-tool" class="cursor-tool" aria-hidden="true"></div>
     <noscript
       ><div class="noscript-note">
-        The interactive desktop needs JavaScript. You can still
-        <a href="https://github.com/soloiaros/snowy-mac/releases"
-          >download Snowy from GitHub</a
-        >.
+        The interactive desktop and checkout need JavaScript. Turn it on
+        to get Snowy.
       </div></noscript
     >
   </body>

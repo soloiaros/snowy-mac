@@ -1,12 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile, readdir } from "node:fs/promises";
 import {
-  DOWNLOAD_URL,
-  DOWNLOADS,
+  BUILDS,
   MAX_AMOUNT_CENTS,
   parseAmount,
-  createPaymentIntent,
+  createDownloadIntent,
+  createSupportIntent,
 } from "../src/payments.js";
+import { DOWNLOADS, downloadsFor } from "../server/downloads.js";
 
 test("US dollar input preserves cents without rounding fractional cents", () => {
   for (const [raw, cents] of [
@@ -42,54 +44,48 @@ test("the amount ceiling rejects overflow instead of silently capping a payment"
   }
 });
 
-test("a zero download immediately resolves to the fixed DMG release asset", () => {
-  for (const raw of ["0", "0.0", "0.00", ".00"]) {
-    assert.deepEqual(createPaymentIntent(raw), {
-      ok: true,
-      kind: "download",
-      url: DOWNLOAD_URL,
-    });
-  }
-  const url = new URL(DOWNLOAD_URL);
-  assert.equal(url.origin, "https://github.com");
-  assert.equal(url.pathname, "/soloiaros/snowy-mac/releases/latest/download/Snowy-macOS-arm64.dmg");
-});
-
-test("a support-only zero amount does not unexpectedly start a download", () => {
-  assert.deepEqual(createPaymentIntent("0", "support"), {
-    ok: true,
-    kind: "no-contribution",
-  });
-});
-
-test("zero-dollar Windows downloads use the pinned installer for the chosen architecture", () => {
-  for (const architecture of ["x64", "arm64"]) {
-    const context = `windows-${architecture}`;
-    const url = new URL(DOWNLOADS[context]);
-    assert.equal(url.origin, "https://github.com");
-    assert.equal(url.pathname, `/soloiaros/snowy-mac/releases/download/windows-v0.1.4.0/Snowy-Setup-${architecture}.exe`);
-    assert.deepEqual(createPaymentIntent("0", context), {
-      ok: true,
-      kind: "download",
-      url: url.href,
-    });
-  }
-});
-
-test("positive amounts never pretend that checkout or payment has completed", () => {
-  for (const context of [...Object.keys(DOWNLOADS), "support"]) {
-    const intent = createPaymentIntent("2.50", context);
-    assert.deepEqual(intent, {
-      ok: true,
-      kind: "checkout",
-      amountCents: 250,
-      currency: "usd",
-      context,
-    });
+test("downloads are fixed-price checkouts and never resolve to a release URL in the browser", () => {
+  for (const build of BUILDS) {
+    const intent = createDownloadIntent(build);
+    assert.deepEqual(intent, { ok: true, kind: "checkout", context: build });
     assert.equal("url" in intent, false);
+    assert.equal("amountCents" in intent, false);
   }
-  assert.equal(createPaymentIntent("-2", "download").ok, false);
-  assert.equal(createPaymentIntent("1", "https://example.com").ok, false);
-  assert.equal(createPaymentIntent("1", "constructor").ok, false);
-  assert.equal(createPaymentIntent("1", ["windows-x64"]).ok, false);
+  for (const build of ["support", "https://example.com", "constructor", ["windows-x64"], undefined])
+    assert.equal(createDownloadIntent(build).ok, false, String(build));
+});
+
+test("support keeps a custom amount, and zero never starts checkout or a download", () => {
+  assert.deepEqual(createSupportIntent("0"), { ok: true, kind: "no-contribution" });
+  assert.deepEqual(createSupportIntent("2.50"), {
+    ok: true,
+    kind: "checkout",
+    amountCents: 250,
+    currency: "usd",
+    context: "support",
+  });
+  assert.equal(createSupportIntent("-2").ok, false);
+});
+
+test("server release assets cover every build and a paid build unlocks only its platform", () => {
+  assert.deepEqual(Object.keys(DOWNLOADS), [...BUILDS]);
+  assert.deepEqual(downloadsFor("download"), { download: DOWNLOADS.download });
+  for (const context of ["windows-x64", "windows-arm64"])
+    assert.deepEqual(downloadsFor(context), {
+      "windows-x64": DOWNLOADS["windows-x64"],
+      "windows-arm64": DOWNLOADS["windows-arm64"],
+    });
+  for (const context of ["support", "constructor", "", undefined]) assert.equal(downloadsFor(context), null);
+  assert.equal(new URL(DOWNLOADS.download).pathname.split("/").at(-1), "Snowy-macOS-arm64.dmg");
+  for (const architecture of ["x64", "arm64"])
+    assert.equal(new URL(DOWNLOADS[`windows-${architecture}`]).pathname.split("/").at(-1), `Snowy-Setup-${architecture}.exe`);
+});
+
+test("the shipped site has no source-repository links, open-source claims or free-download offers", async () => {
+  const root = new URL("../", import.meta.url);
+  const files = ["index.html", ...(await readdir(new URL("src/", root))).map((file) => `src/${file}`)];
+  for (const file of files) {
+    const text = await readFile(new URL(file, root), "utf8");
+    assert.doesNotMatch(text, /github|open[- ]source|source code|download for \$0/i, file);
+  }
 });

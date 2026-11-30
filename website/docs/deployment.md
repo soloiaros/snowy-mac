@@ -43,10 +43,11 @@ The earlier private Sites preview remains a separate publication.
   after deploys. The `no-transform` directive prevents zone-level automatic Web
   Analytics script injection on this site, without changing other hostnames.
   The small MP3 is loaded only after a user interaction.
-- The free DMG is a public GitHub release asset and needs no checkout or login.
+- Downloads cost $1.99 through Polar. The worker hands out release links only
+  after Polar confirms a paid checkout; see [payments](payments.md).
 
 After deployment, verify the main page, JavaScript, SVG favicon, audio MIME/range
-responses, a missing-file 404, and the $0 download. No app launch or performance
+responses, a missing-file 404, and that the price sheet opens Polar checkout. No app launch or performance
 benchmark is part of deployment verification.
 
 References: [Static Assets](https://developers.cloudflare.com/workers/static-assets/),

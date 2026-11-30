@@ -549,10 +549,10 @@ h1 {
   color: #526b7c;
   margin: 11px 0 9px;
 }
-.quiet-link {
+.price-note {
+  margin: 0;
   font-size: 11px;
   color: #476b8c;
-  text-underline-offset: 3px;
 }
 .weather-window {
   width: 267px;
@@ -996,32 +996,15 @@ h1 {
   text-align: center;
 }
 .windows-architecture-note span { display: block; }
-#download-form > label { display: block; font-size: 12px; margin-bottom: 8px; }
-#download-form > label span { color: #607587; }
-.download-amount-field { height: 49px; padding: 7px 13px; font: 27px/1.2 "Helvetica Neue", sans-serif; }
-.price-presets { display: flex; gap: 8px; margin-top: 10px; }
-.price-presets button {
-  flex: 1;
-  min-height: 33px;
-  background: linear-gradient(#fff, #e4eaf0);
-  border: 1px solid #a6b7c4;
-  border-radius: 5px;
-  box-shadow: inset 0 1px #fff;
-  font-size: 12px;
-}
-.price-presets button[aria-pressed="true"] { background: linear-gradient(#91bfe5, #c2def2); border-color: #6c94b4; color: #173f5b; }
-#download-later { margin: 18px 0; color: #526b7c; font-size: 12px; line-height: 1.65; }
 .dialog-actions { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-top: 21px; }
 .dialog-actions .mini-button { min-height: 33px; padding: 5px 16px; font-size: 12px; }
 .dialog-actions .aqua-button { min-height: 35px; padding: 0 21px; font-size: 13px; }
-.quiet-button { background: none; color: #1761bc; text-decoration: underline; text-underline-offset: 3px; padding: 8px 0 0; font-size: 12px; }
 .install-detail { margin: 15px 0 0; text-align: center; color: #607587; font-size: 10px; line-height: 1.5; }
 @media (max-width: 700px) {
   .download-dialog-body { padding: 20px; }
   .dialog-actions { gap: 9px; }
   .dialog-actions .aqua-button { padding: 0 16px; }
   .amount-field input { font-size: 16px; }
-  .download-amount-field input { font-size: 27px; }
 }
 .desktop-file {
   position: absolute;
@@ -1378,7 +1361,7 @@ h1 {
   .download-detail {
     font-size: 11px;
   }
-  .quiet-link {
+  .price-note {
     font-size: 11px;
   }
   .readme-window {

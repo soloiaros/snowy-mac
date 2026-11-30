@@ -45,7 +45,7 @@ test("terminal parsing is an exact bounded command allowlist", () => {
     "constructor",
     "<script>alert(1)</script>",
     'eval("x")',
-    "github; rm -rf",
+    "snow; rm -rf",
   ])
     assert.equal(parseCommand(input).known, false);
   assert.equal(parseCommand("a".repeat(400)).raw.length, 80);

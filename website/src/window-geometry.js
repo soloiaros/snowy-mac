@@ -61,7 +61,6 @@ export const terminalCommands = Object.freeze([
   "snow",
   "calm",
   "about",
-  "github",
   "defrost",
   "mariah",
 ]);

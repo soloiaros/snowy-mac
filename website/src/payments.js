@@ -1,15 +1,14 @@
-export const DOWNLOAD_URL =
-  "https://github.com/soloiaros/snowy-mac/releases/latest/download/Snowy-macOS-arm64.dmg";
-export const DOWNLOADS = Object.freeze({
-  download: DOWNLOAD_URL,
-  "windows-x64": "https://github.com/soloiaros/snowy-mac/releases/download/windows-v0.1.4.0/Snowy-Setup-x64.exe",
-  "windows-arm64": "https://github.com/soloiaros/snowy-mac/releases/download/windows-v0.1.4.0/Snowy-Setup-arm64.exe",
-});
+// Download contexts. Release URLs are not shipped to the browser: the server
+// returns them only after Polar confirms a paid checkout for one of these.
+export const BUILDS = Object.freeze(["download", "windows-x64", "windows-arm64"]);
 export const MAX_AMOUNT_CENTS = 100_000;
 
+export function isBuild(value) {
+  return typeof value === "string" && BUILDS.includes(value);
+}
 
-// Parse a decimal string, not a floating-point dollar value. The server must
-// repeat validation when checkout is connected; these checks are for the UI.
+// Parse a decimal string, not a floating-point dollar value. The server
+// repeats validation; these checks are for the UI.
 export function parseAmount(raw) {
   if (typeof raw !== "string") {
     return { ok: false, error: "Enter an amount in US dollars." };
@@ -32,24 +31,23 @@ export function parseAmount(raw) {
   return { ok: true, cents };
 }
 
-// Local intent only. The server validates all amounts again before checkout.
-export function createPaymentIntent(raw, context = "download") {
-  const isDownload = typeof context === "string" && Object.hasOwn(DOWNLOADS, context);
-  if (!isDownload && context !== "support") {
-    return { ok: false, error: "Choose whether to download or support Snowy." };
-  }
+// Downloads have one fixed price, set on the Polar product. The browser never
+// sends an amount for them.
+export function createDownloadIntent(build) {
+  if (!isBuild(build)) return { ok: false, error: "Choose a download." };
+  return { ok: true, kind: "checkout", context: build };
+}
+
+// Optional tips from the wish list keep a custom amount.
+export function createSupportIntent(raw) {
   const amount = parseAmount(raw);
   if (!amount.ok) return amount;
-  if (amount.cents === 0) {
-    return isDownload
-      ? { ok: true, kind: "download", url: DOWNLOADS[context] }
-      : { ok: true, kind: "no-contribution" };
-  }
+  if (amount.cents === 0) return { ok: true, kind: "no-contribution" };
   return {
     ok: true,
     kind: "checkout",
     amountCents: amount.cents,
     currency: "usd",
-    context,
+    context: "support",
   };
 }
