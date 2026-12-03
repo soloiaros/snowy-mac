@@ -8,24 +8,26 @@ Sweep a pile with your pointer. Pick up a shovel. Make a little mess.
 
 ## Get it
 
-Download the latest [Apple Silicon DMG](https://github.com/soloiaros/snowy-mac/releases/latest/download/Snowy-macOS-arm64.dmg), open it, and drag **Snowy.app** onto **Applications**. Eject the disk image, then open Snowy from Applications. On a fresh setup, three quick pages show how to sweep snow, adjust wind, and find the menu-bar controls. Skip or close the walkthrough at any time; it won’t reopen on later launches.
+Download the latest [Apple Silicon DMG](https://github.com/soloiaros/snowy-mac/releases/latest/download/Snowy-macOS-arm64.dmg), open it, and drag **Snowy.app** onto **Applications**. Eject the disk image, then open Snowy from Applications. On a fresh setup, a three-page walkthrough opens right under the snowflake in your menu bar, showing how to sweep snow, adjust wind, and find the controls. Skip or close it at any time; it won’t reopen on later launches.
 
 Requires **macOS 14 or later**. The current download is for Apple Silicon. Intel Macs can build from source. The 0.10.0 beta is signed locally and can trigger Gatekeeper’s malware-verification warning. If macOS blocks the copy you downloaded here, go to **System Settings → Privacy & Security → Open Anyway** after trying to open it.
 
-When a compatible release is available, **Update** appears in blue near the bottom of the snowflake menu. Click it to download, install, and reopen Snowy. To upgrade from 0.9.1 or earlier, quit Snowy and replace it in Applications using the DMG once.
+When a compatible release is available, an **Update** banner appears in the snowflake panel. Click it to download, install, and reopen Snowy. To upgrade from 0.9.1 or earlier, quit Snowy and replace it in Applications using the DMG once.
 
 ## Let it snow
 
-Click the snowflake in your menu bar to make yourself comfortable:
+Snowy lives entirely in your menu bar. Click the snowflake to open its panel:
 
 - Choose **Light**, **Steady**, or **Flurry**.
-- Brush snow away with the **Glove**, or choose **Shovel** for a proper clear-out.
-- Open **Wind…** and stretch or rotate the arrow to change its strength and direction.
-- **Pause** the weather or **Clear Settled Snow** whenever you like.
+- Brush snow away with the **Mitten**, or choose **Shovel** for a proper clear-out.
+- Open **Wind** and stretch or rotate the arrow to change its strength and direction.
+- **Pause** the weather or **Clear Snow** whenever you like. Right-click the snowflake for a quick Pause or Quit.
+
+The little snow globe at the top follows your actual snowfall and wind. Click it for a shake.
 
 Snow collects on window tops, widgets, Spotlight, and a bottom-positioned Dock. Moving windows push it around; closing Spotlight lets its uncovered snow fall. Side-positioned Docks are intentionally left out.
 
-Choose **Open Snowy…** in the snowflake menu to apply a wallpaper, select a pixel-art preset, or build your own desktop scene. Props catch snow and can slide when swept. In **Edit Scene**, place individual pieces and attach string lights to the desktop edges and widgets. Finder icon anchors are optional and require Accessibility access. The **Guide** includes **Replay Walkthrough**.
+Open **Wallpaper** in the panel and click a picture to apply it, or add your own. **Decorations** has pixel-art presets; props catch snow and can slide when swept. Choose **Edit Scene…** to open the scene editor, the one window Snowy still uses, where you place individual pieces and attach string lights to the desktop edges and widgets. Finder icon anchors are optional and require Accessibility access. The **Guide** (the question mark at the bottom of the panel) includes **Replay Walkthrough**.
 
 The desktop stays clickable. Snowy reads public window bounds for snow and widgets. Finder icon anchors use Accessibility only when enabled. Snowy keeps your settings and imported wallpapers on your Mac and checks GitHub for signed updates.
 

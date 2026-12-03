@@ -1,7 +1,9 @@
 import AppKit
 import SwiftUI
 
-struct WallpapersView: View {
+/// Wallpapers apply on click, like the tiles in System Settings. Imports go through the
+/// standard Open panel; the menu bar panel steps aside for it and comes back afterwards.
+struct PanelWallpapersPage: View {
     private enum DisplayTarget: Hashable {
         case all
         case display(UInt32)
@@ -12,75 +14,63 @@ struct WallpapersView: View {
         let name: String
     }
 
+    @ObservedObject var model: SnowyPanelModel
     private let starters = WinterWallpaper.allCases.map(WallpaperEntry.builtIn)
     @State private var imported: [WallpaperEntry] = []
-    @State private var selected = WallpaperEntry.builtIn(.blueHour)
+    @State private var current: WallpaperEntry?
+    @State private var applying: WallpaperEntry?
     @State private var displays: [Display] = []
     @State private var target = DisplayTarget.all
-    @State private var showsImporter = false
-    @State private var isWorking = false
     @State private var status: String?
 
+    private let columns = [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)]
+
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(alignment: .leading, spacing: 10) {
+            PanelPageHeader(title: "Wallpaper", back: model.back) {
+                Button {
+                    model.onImportWallpapers?()
+                } label: {
+                    Label("Add…", systemImage: "plus")
+                }
+                .controlSize(.small)
+                .disabled(applying != nil)
+                .help("Import your own images")
+            }
+
+            if displays.count > 1 {
+                Picker("Show on", selection: $target) {
+                    Text("All Displays").tag(DisplayTarget.all)
+                    ForEach(displays) { display in
+                        Text(display.name).tag(DisplayTarget.display(display.id))
+                    }
+                }
+                .controlSize(.small)
+                .font(.system(size: 12))
+                .onChange(of: target) { refreshCurrent() }
+            }
+
             ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
-                    HStack(alignment: .firstTextBaseline) {
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text("Wallpapers")
-                                .font(.largeTitle.weight(.semibold))
-                                .accessibilityAddTraits(.isHeader)
-                            Text("Pick a backdrop for the snow.")
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        Button("Import Images…", systemImage: "plus") { showsImporter = true }
-                            .disabled(isWorking)
-                    }
-
+                VStack(alignment: .leading, spacing: 12) {
                     gallery("Winter collection", entries: starters)
-                    if !imported.isEmpty {
-                        gallery("Your images", entries: imported)
-                    }
+                    if !imported.isEmpty { gallery("Your images", entries: imported) }
                 }
-                .padding(24)
-                .frame(maxWidth: 860)
-                .frame(maxWidth: .infinity)
             }
+            .frame(maxHeight: 330)
 
-            Divider()
-            HStack(spacing: 12) {
-                if let status {
-                    Text(status)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 0)
-                if displays.count > 1 {
-                    Picker("Display", selection: $target) {
-                        Text("All displays").tag(DisplayTarget.all)
-                        ForEach(displays) { display in
-                            Text(display.name).tag(DisplayTarget.display(display.id))
-                        }
-                    }
-                    .labelsHidden()
-                    .frame(maxWidth: 164)
-                }
-                Button("Set Wallpaper", action: applyWallpaper)
-                    .buttonStyle(.borderedProminent)
-                    .disabled(displays.isEmpty)
-            }
-            .disabled(isWorking)
-            .padding(.horizontal, 24)
-            .padding(.vertical, 12)
+            Text(status ?? model.wallpaperNotice ?? "Click a picture to make it your wallpaper.")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .animation(.easeOut(duration: 0.15), value: status)
         }
-        .fileImporter(isPresented: $showsImporter, allowedContentTypes: WallpaperLibrary.importTypes,
-                      allowsMultipleSelection: true, onCompletion: importImages)
+        .padding(12)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
             updateDisplays()
         }
         .task {
             updateDisplays()
+            refreshCurrent()
             do {
                 imported = try await WallpaperLibrary.shared.importedEntries()
             } catch {
@@ -90,69 +80,48 @@ struct WallpapersView: View {
     }
 
     private func gallery(_ title: String, entries: [WallpaperEntry]) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 6) {
             Text(title)
-                .font(.headline)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.secondary)
                 .accessibilityAddTraits(.isHeader)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14, alignment: .topLeading), count: 2),
-                      alignment: .leading, spacing: 15) {
+            LazyVGrid(columns: columns, alignment: .leading, spacing: 10) {
                 ForEach(entries) { entry in
-                    WallpaperTile(entry: entry, isSelected: entry == selected) {
-                        selected = entry
-                        status = nil
+                    WallpaperTile(entry: entry, isCurrent: entry == current, isApplying: entry == applying) {
+                        apply(entry)
                     }
                 }
             }
-            .disabled(isWorking)
+            .disabled(applying != nil)
         }
     }
 
-    private func importImages(_ result: Result<[URL], Error>) {
-        guard case .success(let urls) = result else {
-            status = "Couldn’t read the selected images."
+    private var targetScreens: [NSScreen] {
+        NSScreen.screens.filter { screen in
+            switch target {
+            case .all: true
+            case .display(let id): Self.displayID(screen) == id
+            }
+        }
+    }
+
+    private func refreshCurrent() {
+        let url = (targetScreens.first ?? NSScreen.main).flatMap { NSWorkspace.shared.desktopImageURL(for: $0) }
+        Task { current = await WallpaperLibrary.shared.entry(matching: url) }
+    }
+
+    private func apply(_ entry: WallpaperEntry) {
+        let screens = targetScreens
+        guard !screens.isEmpty else {
+            status = "The selected display is unavailable."
             return
         }
-        guard !urls.isEmpty else { return }
-        isWorking = true
-        status = "Importing images…"
+        applying = entry
+        status = "Hanging it up…"
         Task {
-            defer { isWorking = false }
-            do {
-                let result = try await WallpaperLibrary.shared.importImages(urls)
-                imported = result.entries
-                if let first = result.added.first { selected = first }
-                if result.added.count == urls.count {
-                    status = nil
-                } else if imported.count >= WallpaperLibrary.importLimit {
-                    status = "The library holds up to \(WallpaperLibrary.importLimit) imported wallpapers."
-                } else {
-                    status = "Some images couldn’t be imported. Choose readable images under 64 MB and 80 megapixels."
-                }
-            } catch {
-                status = "Couldn’t save images to the wallpaper library."
-            }
-        }
-    }
-
-    private func applyWallpaper() {
-        let entry = selected
-        let destination = target
-        isWorking = true
-        status = "Setting wallpaper…"
-        Task {
-            defer { isWorking = false }
+            defer { applying = nil }
             do {
                 let file = try await WallpaperLibrary.shared.fileURL(for: entry)
-                let screens = NSScreen.screens.filter { screen in
-                    switch destination {
-                    case .all: true
-                    case .display(let id): Self.displayID(screen) == id
-                    }
-                }
-                guard !screens.isEmpty else {
-                    status = "The selected display is unavailable."
-                    return
-                }
                 let options: [NSWorkspace.DesktopImageOptionKey: Any] = [
                     .imageScaling: NSImageScaling.scaleProportionallyUpOrDown.rawValue,
                     .allowClipping: true
@@ -167,8 +136,10 @@ struct WallpapersView: View {
                     }
                 }
                 if applied == screens.count {
-                    status = "Wallpaper set."
+                    current = entry
+                    status = "Wallpaper set. Looking frosty."
                 } else if applied > 0 {
+                    current = entry
                     status = "Wallpaper set on \(applied) of \(screens.count) displays."
                 } else {
                     status = "macOS couldn’t set this wallpaper."
@@ -193,16 +164,24 @@ struct WallpapersView: View {
     }
 }
 
+/// Thumbnails survive the panel closing, so reopening the page is instant.
+@MainActor
+private enum WallpaperThumbnails {
+    static var cache: [WallpaperEntry: CGImage] = [:]
+}
+
 private struct WallpaperTile: View {
     let entry: WallpaperEntry
-    let isSelected: Bool
+    let isCurrent: Bool
+    let isApplying: Bool
     let select: () -> Void
     @State private var image: CGImage?
+    @State private var hovering = false
 
     var body: some View {
         Button(action: select) {
-            VStack(alignment: .leading, spacing: 7) {
-                Color(nsColor: .controlBackgroundColor)
+            VStack(alignment: .leading, spacing: 5) {
+                Color.primary.opacity(0.06)
                     .aspectRatio(16 / 10, contentMode: .fit)
                     .overlay {
                         if let image {
@@ -213,39 +192,54 @@ private struct WallpaperTile: View {
                                     .frame(width: geometry.size.width, height: geometry.size.height)
                             }
                         } else {
-                            Image(systemName: "photo")
-                                .font(.title3)
-                                .foregroundStyle(.tertiary)
+                            ProgressView().controlSize(.small)
                         }
                     }
-                    .clipShape(.rect(cornerRadius: 8))
                     .overlay {
-                        RoundedRectangle(cornerRadius: 8)
-                            .strokeBorder(isSelected ? Color.accentColor : Color.primary.opacity(0.12),
-                                          lineWidth: isSelected ? 2 : 1)
+                        if isApplying {
+                            ZStack {
+                                Color.black.opacity(0.25)
+                                ProgressView().controlSize(.small)
+                            }
+                        }
+                    }
+                    .clipShape(.rect(cornerRadius: 8, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .strokeBorder(isCurrent ? Color.accentColor : Color.primary.opacity(hovering ? 0.3 : 0.12),
+                                          lineWidth: isCurrent ? 2 : 1)
                     }
                     .overlay(alignment: .topTrailing) {
-                        if isSelected {
+                        if isCurrent {
                             Image(systemName: "checkmark.circle.fill")
                                 .symbolRenderingMode(.palette)
                                 .foregroundStyle(.white, Color.accentColor)
-                                .font(.system(size: 18))
-                                .padding(8)
+                                .font(.system(size: 15))
+                                .padding(5)
+                                .transition(.scale.combined(with: .opacity))
                                 .accessibilityHidden(true)
                         }
                     }
+                    .scaleEffect(hovering && !isCurrent ? 1.02 : 1)
+                    .animation(.easeOut(duration: 0.15), value: hovering)
+                    .animation(.spring(duration: 0.3, bounce: 0.4), value: isCurrent)
                 Text(entry.title)
                     .lineLimit(1)
-                    .font(.callout.weight(isSelected ? .semibold : .regular))
+                    .font(.system(size: 11, weight: isCurrent ? .semibold : .regular))
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .onHover { hovering = $0 }
         .accessibilityLabel(entry.title)
-        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+        .accessibilityHint("Sets this picture as your wallpaper")
+        .accessibilityAddTraits(isCurrent ? [.isSelected] : [])
         .task {
-            if image == nil {
-                image = await WallpaperLibrary.shared.thumbnail(for: entry)
+            if let cached = WallpaperThumbnails.cache[entry] {
+                image = cached
+            } else if let made = await WallpaperLibrary.shared.thumbnail(for: entry) {
+                WallpaperThumbnails.cache[entry] = made
+                image = made
             }
         }
     }

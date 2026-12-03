@@ -21,8 +21,12 @@ final class ReleaseNotesProvider: ObservableObject {
         }
     }
 
+    private var lastFetch: Date?
+
     func fetchLatestReleases() async {
-        guard !isLoading else { return }
+        // GitHub allows few anonymous requests; the panel may open this page often.
+        guard !isLoading, lastFetch.map({ Date().timeIntervalSince($0) > 600 }) ?? true else { return }
+        lastFetch = Date()
         isLoading = true
         lastError = nil
         defer { isLoading = false }
@@ -61,195 +65,125 @@ final class ReleaseNotesProvider: ObservableObject {
     }
 }
 
-struct ReleaseNotesSheetView: View {
+struct PanelReleaseNotesPage: View {
+    @ObservedObject var model: SnowyPanelModel
     @ObservedObject var provider: ReleaseNotesProvider
-    let currentVersion: String
-    let availableVersion: String?
-    var onUpdate: (() -> Void)?
+    @ObservedObject var updater: SnowyUpdater
 
-    @Environment(\.dismiss) private var dismiss
+    private var currentVersion: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.11.4"
+    }
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
-            Divider()
+        VStack(alignment: .leading, spacing: 10) {
+            PanelPageHeader(title: "What’s New", back: model.back) {
+                if provider.isLoading {
+                    ProgressView()
+                        .controlSize(.small)
+                        .accessibilityLabel("Checking GitHub")
+                }
+            }
 
-            if let availableVersion {
-                updateBanner(version: availableVersion)
-                Divider()
+            if let available = updater.availableVersion {
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Snowy \(available) is ready")
+                            .font(.system(size: 12, weight: .semibold))
+                        Text("You have \(cleanVersion(currentVersion))")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button(updater.isUpdating ? "Updating…" : "Update") { updater.install() }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .disabled(!updater.canInstall)
+                }
+                .padding(.horizontal, 11)
+                .padding(.vertical, 9)
+                .background(Color.accentColor.opacity(0.13), in: .rect(cornerRadius: 12, style: .continuous))
             }
 
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 14) {
+                LazyVStack(alignment: .leading, spacing: 8) {
                     ForEach(provider.releases) { release in
                         releaseCard(release)
                     }
                 }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 16)
             }
+            .frame(maxHeight: 360)
 
-            Divider()
-            footer
-        }
-        .frame(width: 540, height: 500)
-        .background(Color(nsColor: .windowBackgroundColor))
-        .task {
-            await provider.fetchLatestReleases()
-        }
-    }
-
-    private var header: some View {
-        HStack(alignment: .center, spacing: 12) {
-            Image(systemName: "sparkles")
-                .font(.system(size: 22, weight: .semibold))
-                .foregroundStyle(Color.accentColor)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Release Notes")
-                    .font(.title3.weight(.bold))
-                Text("What's new in Snowy")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            Spacer()
-
-            Button("Done") {
-                dismiss()
-            }
-            .keyboardShortcut(.defaultAction)
-            .keyboardShortcut(.cancelAction)
-            .controlSize(.regular)
-        }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 14)
-    }
-
-    private func updateBanner(version: String) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: "arrow.down.circle.fill")
-                .font(.system(size: 20))
-                .foregroundStyle(Color.accentColor)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Snowy \(version) is available")
-                    .font(.system(size: 13, weight: .semibold))
-                Text("You are currently on version \(cleanVersion(currentVersion))")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-            }
-
-            Spacer()
-
-            if let onUpdate {
-                Button("Update Now") {
-                    dismiss()
-                    onUpdate()
+            Link(destination: URL(string: "https://github.com/soloiaros/snowy-mac/releases")!) {
+                HStack(spacing: 3) {
+                    Text("All releases on GitHub")
+                    Image(systemName: "arrow.up.right")
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.small)
+                .font(.system(size: 11))
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .background(Color.accentColor.opacity(0.12))
+        .padding(12)
+        .task { await provider.fetchLatestReleases() }
     }
 
     private func releaseCard(_ release: ReleaseNote) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(release.version.hasPrefix("v") ? release.version : "v\(release.version)")
-                    .font(.system(size: 15, weight: .bold))
-
-                let isCurrent = isMatchingVersion(release.version, currentVersion)
-                let isUpdate = availableVersion != nil && isMatchingVersion(release.version, availableVersion!)
-
-                if isUpdate {
-                    Text("Update Available")
-                        .font(.system(size: 10, weight: .bold))
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(Color.accentColor, in: Capsule())
-                        .foregroundStyle(.white)
-                } else if isCurrent {
-                    Text("Current")
-                        .font(.system(size: 10, weight: .semibold))
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(Color.secondary.opacity(0.2), in: Capsule())
-                        .foregroundStyle(.secondary)
+                    .font(.system(size: 13, weight: .bold))
+                if let available = updater.availableVersion, matches(release.version, available) {
+                    badge("New", prominent: true)
+                } else if matches(release.version, currentVersion) {
+                    badge("Installed", prominent: false)
                 }
-
                 Spacer()
-
                 if let date = release.publishedAt {
                     Text(date, style: .date)
-                        .font(.system(size: 11))
+                        .font(.system(size: 10))
                         .foregroundStyle(.secondary)
                 }
             }
-
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 4) {
                 ForEach(Array(release.highlights.enumerated()), id: \.offset) { _, highlight in
-                    HStack(alignment: .top, spacing: 8) {
-                        Text("•")
-                            .font(.system(size: 12, weight: .bold))
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Image(systemName: "snowflake")
+                            .font(.system(size: 8, weight: .semibold))
                             .foregroundStyle(Color.accentColor)
+                            .accessibilityHidden(true)
                         Text(LocalizedStringKey(highlight))
-                            .font(.system(size: 12))
-                            .foregroundStyle(.primary)
+                            .font(.system(size: 11))
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
-
             if let url = release.htmlURL {
-                HStack {
-                    Spacer()
-                    Link(destination: url) {
-                        HStack(spacing: 4) {
-                            Text("View on GitHub")
-                            Image(systemName: "arrow.up.right")
-                        }
-                        .font(.system(size: 11, weight: .medium))
+                Link(destination: url) {
+                    HStack(spacing: 3) {
+                        Text("View on GitHub")
+                        Image(systemName: "arrow.up.right")
                     }
-                }
-                .padding(.top, 2)
-            }
-        }
-        .padding(14)
-        .background(Color(nsColor: .controlBackgroundColor).opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
-        .overlay {
-            RoundedRectangle(cornerRadius: 8)
-                .strokeBorder(Color(nsColor: .separatorColor).opacity(0.6), lineWidth: 1)
-        }
-    }
-
-    private var footer: some View {
-        HStack {
-            if provider.isLoading {
-                HStack(spacing: 6) {
-                    ProgressView().controlSize(.small)
-                    Text("Checking GitHub…")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
+                    .font(.system(size: 10, weight: .medium))
                 }
             }
-            Spacer()
-            Link("All Releases on GitHub",
-                 destination: URL(string: "https://github.com/soloiaros/snowy-mac/releases")!)
-                .font(.system(size: 11))
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 10)
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(PanelPlatter())
     }
 
-    private func cleanVersion(_ v: String) -> String {
-        v.hasPrefix("v") || v.hasPrefix("V") ? String(v.dropFirst()) : v
+    private func badge(_ text: String, prominent: Bool) -> some View {
+        Text(text)
+            .font(.system(size: 9, weight: .bold))
+            .padding(.horizontal, 5)
+            .padding(.vertical, 1.5)
+            .background(prominent ? Color.accentColor : Color.secondary.opacity(0.2), in: Capsule())
+            .foregroundStyle(prominent ? Color.white : Color.secondary)
     }
 
-    private func isMatchingVersion(_ a: String, _ b: String) -> Bool {
+    private func cleanVersion(_ version: String) -> String {
+        version.hasPrefix("v") || version.hasPrefix("V") ? String(version.dropFirst()) : version
+    }
+
+    private func matches(_ a: String, _ b: String) -> Bool {
         cleanVersion(a) == cleanVersion(b)
     }
 }

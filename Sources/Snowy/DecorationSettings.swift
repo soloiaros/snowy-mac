@@ -68,6 +68,14 @@ final class DecorationSettings {
         apply()
     }
 
+    /// Switch back to the saved scenes after trying a preset.
+    func useCustomScenes() {
+        guard !usesCustomScenes, !scenes.isEmpty else { return }
+        usesCustomScenes = true
+        defaults.set(true, forKey: "decorations.usesCustomScenes")
+        apply()
+    }
+
     func saveScenes(_ drafts: [UInt32: DecorationScene]) -> Bool {
         let updated = scenes.merging(drafts.mapValues { $0.bounded() }, uniquingKeysWith: { _, draft in draft })
         guard !updated.isEmpty, let data = try? JSONEncoder().encode(updated), data.count <= 256_000 else { return false }

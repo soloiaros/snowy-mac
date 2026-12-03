@@ -87,6 +87,16 @@ actor WallpaperLibrary {
         return url
     }
 
+    /// The library entry a display currently shows, if the wallpaper came from Snowy.
+    func entry(matching url: URL?) -> WallpaperEntry? {
+        guard let url, url.isFileURL, let directory = try? libraryDirectory(create: false) else { return nil }
+        let file = url.resolvingSymlinksInPath().standardizedFileURL
+        guard file.deletingLastPathComponent().path == directory.standardizedFileURL.path else { return nil }
+        let name = file.lastPathComponent
+        if Self.isImportedName(name) { return .imported(name) }
+        return WinterWallpaper.allCases.first { "built-in-\($0.rawValue).jpg" == name }.map(WallpaperEntry.builtIn)
+    }
+
     private func importImage(_ url: URL, into directory: URL) throws -> WallpaperEntry {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }

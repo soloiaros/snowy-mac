@@ -1,5 +1,6 @@
 import AppKit
 import SnowCore
+import SwiftUI
 
 /// Direct manipulation with a short-lived spring only after an elastic pull.
 @MainActor
@@ -207,86 +208,54 @@ final class WindPad: NSControl {
     }
 }
 
-@MainActor
-final class WindViewController: NSViewController {
-    var onChange: ((WindSettings) -> Void)?
-    var onClose: (() -> Void)?
-    var settings: WindSettings {
-        get { pad.settings }
-        set { pad.settings = newValue; updateReadout() }
-    }
-    private let pad = WindPad(frame: CGRect(x: 20, y: 62, width: 216, height: 216))
-    private let readout = NSTextField(labelWithString: "Calm")
+/// The wind page inside the menu bar panel, built around the same arrow pad.
+struct PanelWindPage: View {
+    @ObservedObject var model: SnowyPanelModel
 
-    override func loadView() {
-        let background = NSVisualEffectView(frame: CGRect(x: 0, y: 0, width: 256, height: 350))
-        background.material = .popover
-        background.blendingMode = .withinWindow
-        background.state = .active
-        view = background
-
-        let title = NSTextField(labelWithString: "Wind")
-        title.font = .systemFont(ofSize: 15, weight: .semibold)
-        title.frame = CGRect(x: 46, y: 314, width: 112, height: 22)
-        background.addSubview(title)
-        let close = NSButton(image: NSImage(systemSymbolName: "xmark", accessibilityDescription: "Close wind control")!,
-                             target: self, action: #selector(closeWind))
-        close.isBordered = false
-        close.contentTintColor = .secondaryLabelColor
-        close.frame = CGRect(x: 17, y: 312, width: 24, height: 24)
-        close.setAccessibilityLabel("Close wind control")
-        background.addSubview(close)
-        let reset = NSButton(title: "Reset", target: self, action: #selector(resetWind))
-        reset.bezelStyle = .rounded
-        reset.controlSize = .small
-        reset.frame = CGRect(x: 176, y: 312, width: 62, height: 25)
-        reset.setAccessibilityLabel("Reset wind to calm")
-        background.addSubview(reset)
-
-        pad.frame = CGRect(x: 20, y: 84, width: 216, height: 216)
-        pad.onChange = { [weak self] value in
-            self?.updateReadout()
-            self?.onChange?(value)
+    var body: some View {
+        VStack(spacing: 12) {
+            PanelPageHeader(title: "Wind", back: model.back) {
+                Button("Reset") { model.setWind(WindSettings()) }
+                    .controlSize(.small)
+                    .disabled(model.wind.speedFraction < 0.01)
+                    .accessibilityLabel("Reset wind to calm")
+            }
+            WindPadView(settings: model.wind, onChange: model.setWind, onClose: model.back)
+                .frame(width: 216, height: 216)
+            VStack(spacing: 3) {
+                Text(model.wind.moodLine)
+                    .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                    .contentTransition(.numericText())
+                    .accessibilityLabel(model.wind.spokenDescription)
+                Text("Drag from the center to set the wind")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.bottom, 2)
         }
-        pad.onClose = { [weak self] in self?.onClose?() }
-        background.addSubview(pad)
-        readout.font = .monospacedDigitSystemFont(ofSize: 13, weight: .medium)
-        readout.alignment = .center
-        readout.frame = CGRect(x: 20, y: 53, width: 216, height: 20)
-        background.addSubview(readout)
+        .padding(12)
+    }
+}
 
-        let hint = NSTextField(labelWithString: "Drag from the center to set the wind")
-        hint.font = .systemFont(ofSize: 11)
-        hint.textColor = .secondaryLabelColor
-        hint.alignment = .center
-        hint.frame = CGRect(x: 12, y: 22, width: 232, height: 17)
-        background.addSubview(hint)
-        preferredContentSize = background.frame.size
-        updateReadout()
+private struct WindPadView: NSViewRepresentable {
+    var settings: WindSettings
+    var onChange: (WindSettings) -> Void
+    var onClose: () -> Void
+
+    func makeNSView(context: Context) -> WindPad {
+        // The pad takes focus (and shows its ring) when clicked or tabbed to, not on arrival.
+        let pad = WindPad(frame: CGRect(x: 0, y: 0, width: 216, height: 216))
+        pad.settings = settings
+        return pad
     }
 
-    override func viewDidAppear() {
-        super.viewDidAppear()
-        view.window?.makeFirstResponder(pad)
+    func updateNSView(_ pad: WindPad, context: Context) {
+        pad.onChange = onChange
+        pad.onClose = onClose
+        if pad.settings != settings { pad.settings = settings }
     }
 
-    override func viewWillDisappear() {
+    static func dismantleNSView(_ pad: WindPad, coordinator: ()) {
         pad.stopMotion()
-        super.viewWillDisappear()
     }
-
-    override func cancelOperation(_ sender: Any?) { closeWind() }
-
-    @objc private func closeWind() {
-        pad.stopMotion()
-        onClose?()
-    }
-
-    @objc private func resetWind() {
-        pad.stopMotion()
-        settings = WindSettings()
-        onChange?(settings)
-    }
-
-    private func updateReadout() { readout.stringValue = pad.settings.summary }
 }
