@@ -145,6 +145,18 @@ public enum ReleaseNotesParser {
 extension ReleaseNote {
     public static let bundledReleases: [ReleaseNote] = [
         ReleaseNote(
+            id: "v0.12.0",
+            version: "0.12.0",
+            title: "Snowy v0.12.0",
+            publishedAt: ISO8601DateFormatter().date(from: "2026-12-03T21:10:00Z"),
+            highlights: [
+                "Menu bar glass panel: Clicking the snowflake now opens a Control Center-style popover panel right under the menu bar icon, replacing the old menu and separate settings window.",
+                "Interactive snow globe: Topped by a live miniature snow globe that mirrors your real snowfall, wind, time-of-day sky, and desktop decorations — click to shake it.",
+                "Streamlined controls & inline pages: Quick toggle tiles, Snowfall & Cursor Tool pickers, and built-in pages for Wind, Wallpaper, Decorations, What's New, Guide, and the welcome walkthrough."
+            ],
+            htmlURL: URL(string: "https://github.com/soloiaros/snowy-mac/releases/tag/v0.12.0")
+        ),
+        ReleaseNote(
             id: "v0.11.4",
             version: "0.11.4",
             title: "Snowy v0.11.4",
