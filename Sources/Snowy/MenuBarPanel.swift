@@ -25,6 +25,7 @@ final class MenuBarPanelController: NSObject, NSWindowDelegate, NSMenuDelegate {
     static let width: CGFloat = 320
     private static let gapBelowMenuBar: CGFloat = 5
     private static let screenMargin: CGFloat = 8
+    private static let glassCornerRadius: CGFloat = 18
 
     private let statusItem: NSStatusItem
     private let panel: SnowyPanelWindow
@@ -89,9 +90,19 @@ final class MenuBarPanelController: NSObject, NSWindowDelegate, NSMenuDelegate {
         content.autoresizingMask = [.width, .height]
         if #available(macOS 26.0, *) {
             let glass = NSGlassEffectView()
-            glass.cornerRadius = 18
+            glass.cornerRadius = Self.glassCornerRadius
             glass.contentView = content
-            panel.contentView = glass
+            // The window server cuts the shadow from the panel's pixels, and the glass fills its whole
+            // rectangle there. Clipping it to its own corners keeps a square shadow from showing.
+            let clip = NSView()
+            clip.wantsLayer = true
+            clip.layer?.cornerRadius = Self.glassCornerRadius
+            clip.layer?.cornerCurve = .continuous
+            clip.layer?.masksToBounds = true
+            glass.frame = clip.bounds
+            glass.autoresizingMask = [.width, .height]
+            clip.addSubview(glass)
+            panel.contentView = clip
         } else {
             let material = NSVisualEffectView()
             material.material = .menu
@@ -224,6 +235,11 @@ final class MenuBarPanelController: NSObject, NSWindowDelegate, NSMenuDelegate {
         guard let container = panel.contentView, let holder = hosting.view.superview else { return }
         let target = holder.convert(container.bounds, from: container)
         if hosting.view.frame != target { hosting.view.frame = target }
+        // The window server cuts the shadow from what the panel last drew, so recut it at the new size.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.isOpen else { return }
+            self.panel.invalidateShadow()
+        }
     }
 
     private func frame(forHeight requested: CGFloat) -> CGRect {
