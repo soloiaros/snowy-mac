@@ -111,7 +111,7 @@ struct PanelReleaseNotesPage: View {
                     }
                 }
             }
-            .frame(maxHeight: 360)
+            .frame(maxHeight: 480)
 
             Link(destination: URL(string: "https://github.com/soloiaros/snowy-mac/releases")!) {
                 HStack(spacing: 3) {

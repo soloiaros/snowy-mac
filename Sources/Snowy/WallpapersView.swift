@@ -56,7 +56,7 @@ struct PanelWallpapersPage: View {
                     if !imported.isEmpty { gallery("Your images", entries: imported) }
                 }
             }
-            .frame(maxHeight: 330)
+            .frame(maxHeight: 440)
 
             Text(status ?? model.wallpaperNotice ?? "Click a picture to make it your wallpaper.")
                 .font(.system(size: 11))

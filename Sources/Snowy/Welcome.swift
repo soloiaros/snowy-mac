@@ -136,7 +136,7 @@ struct PanelGuidePage: View {
                     }
                 }
             }
-            .frame(maxHeight: 360)
+            .frame(maxHeight: 480)
             Button {
                 model.replayWalkthrough()
             } label: {
