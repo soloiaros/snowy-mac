@@ -32,6 +32,7 @@ final class MenuBarPanelController: NSObject, NSWindowDelegate, NSMenuDelegate {
     private var clickMonitor: Any?
     private var spaceObserver: NSObjectProtocol?
     private var contentHeight: CGFloat = 0
+    private var pendingHeight: CGFloat?
     private var closeGeneration = 0
     private var lastAutomaticClose: CFTimeInterval = -.infinity
     private(set) var isOpen = false
@@ -163,6 +164,7 @@ final class MenuBarPanelController: NSObject, NSWindowDelegate, NSMenuDelegate {
         let measured = hosting.sizeThatFits(in: CGSize(width: Self.width, height: 0)).height
         if measured > 1 { contentHeight = measured }
         panel.setFrame(frame(forHeight: contentHeight > 1 ? contentHeight : 480), display: false)
+        fitContentToPanel()
         panel.alphaValue = 0
         panel.makeKeyAndOrderFront(nil)
         NSAnimationContext.runAnimationGroup { context in
@@ -196,11 +198,32 @@ final class MenuBarPanelController: NSObject, NSWindowDelegate, NSMenuDelegate {
 
     /// The SwiftUI content reports its natural height; the panel keeps its top edge under the menu bar.
     /// Like a native menu, it changes size at once: an animated window frame stretches the content.
+    ///
+    /// SwiftUI reports the height from inside its own layout pass. Resizing the window there can leave
+    /// the SwiftUI view at its old size, so the new height is applied on the next turn of the run loop.
     func contentHeightChanged(_ height: CGFloat) {
-        guard height > 1, abs(height - contentHeight) > 0.5 else { return }
+        guard height > 1 else { return }
+        let isScheduled = pendingHeight != nil
+        pendingHeight = height
+        guard !isScheduled else { return }
+        DispatchQueue.main.async { [weak self] in self?.applyPendingHeight() }
+    }
+
+    private func applyPendingHeight() {
+        guard let height = pendingHeight else { return }
+        pendingHeight = nil
+        guard abs(height - contentHeight) > 0.5 else { return }
         contentHeight = height
         guard isOpen else { return }
         panel.setFrame(frame(forHeight: height), display: true)
+    }
+
+    /// The glass doesn't reliably resize its content view along with the window, which left pages
+    /// drawn at the previous page's height. The SwiftUI view is fitted to the panel by hand instead.
+    private func fitContentToPanel() {
+        guard let container = panel.contentView, let holder = hosting.view.superview else { return }
+        let target = holder.convert(container.bounds, from: container)
+        if hosting.view.frame != target { hosting.view.frame = target }
     }
 
     private func frame(forHeight requested: CGFloat) -> CGRect {
@@ -247,6 +270,10 @@ final class MenuBarPanelController: NSObject, NSWindowDelegate, NSMenuDelegate {
         guard isOpen, !isPinned else { return }
         lastAutomaticClose = CACurrentMediaTime()
         close()
+    }
+
+    func windowDidResize(_ notification: Notification) {
+        fitContentToPanel()
     }
 
     func windowDidResignKey(_ notification: Notification) {
