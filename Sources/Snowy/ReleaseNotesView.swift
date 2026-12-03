@@ -71,7 +71,7 @@ struct PanelReleaseNotesPage: View {
     @ObservedObject var updater: SnowyUpdater
 
     private var currentVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.12.0"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.12.1"
     }
 
     var body: some View {

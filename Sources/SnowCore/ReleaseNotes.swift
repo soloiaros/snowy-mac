@@ -145,6 +145,18 @@ public enum ReleaseNotesParser {
 extension ReleaseNote {
     public static let bundledReleases: [ReleaseNote] = [
         ReleaseNote(
+            id: "v0.12.1",
+            version: "0.12.1",
+            title: "Snowy v0.12.1",
+            publishedAt: ISO8601DateFormatter().date(from: "2026-12-03T22:00:00Z"),
+            highlights: [
+                "Clean rounded panel corners: Fixed dark shadow edges showing past the glass panel's 18 pt rounded corners.",
+                "Full-height panel pages: Pages like Wind, What's New, and Decorations now resize reliably to their full height instead of clipping in a thin strip.",
+                "More breathing room: Increased vertical scroll limits for What's New, Guide, and the Wallpaper gallery."
+            ],
+            htmlURL: URL(string: "https://github.com/soloiaros/snowy-mac/releases/tag/v0.12.1")
+        ),
+        ReleaseNote(
             id: "v0.12.0",
             version: "0.12.0",
             title: "Snowy v0.12.0",
