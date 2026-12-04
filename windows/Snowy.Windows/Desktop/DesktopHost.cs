@@ -757,6 +757,8 @@ public sealed class DesktopHost : IDisposable
     {
         var handle = Win32.GetForegroundWindow();
         if (handle == IntPtr.Zero || !Win32.GetWindowRect(handle, out var rect)) return false;
+        if (Win32.IsPassThroughOverlay(handle, Win32.GetWindowLongPtr(handle, Win32.GwlExStyle).ToInt64()))
+            return false;
         return Math.Abs(rect.Left - screen.Left) <= FullscreenEdgeTolerance &&
             Math.Abs(rect.Top - screen.Top) <= FullscreenEdgeTolerance &&
             Math.Abs(rect.Right - (screen.Left + screen.Width)) <= FullscreenEdgeTolerance &&
@@ -955,6 +957,8 @@ public sealed class DesktopHost : IDisposable
                 if (bounds.Right - bounds.Left < 40 || bounds.Bottom - bounds.Top < 40) return true;
                 if (Win32.DwmGetWindowAttribute(handle, Win32.DwmwaCloaked, out int cloaked, sizeof(int)) == 0 && cloaked != 0)
                     return true;
+                var style = Win32.GetWindowLongPtr(handle, Win32.GwlExStyle).ToInt64();
+                if (Win32.IsPassThroughOverlay(handle, style)) return true;
                 Win32.GetWindowThreadProcessId(handle, out var processId);
                 var className = Win32.ClassName(handle);
                 if (className is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd")
@@ -969,7 +973,6 @@ public sealed class DesktopHost : IDisposable
                 if (Win32.DwmGetWindowAttribute(handle, Win32.DwmwaExtendedFrameBounds, out PixelRect extended, Marshal.SizeOf<PixelRect>()) == 0 &&
                     extended.Right > extended.Left && extended.Bottom > extended.Top)
                     actualBounds = extended;
-                var style = Win32.GetWindowLongPtr(handle, Win32.GwlExStyle).ToInt64();
                 // Snap previews and shell flyouts occlude the animation while visible. They do
                 // not become solids that erase snow or leave piles when they dismiss.
                 var transientShell = process is "Widgets" or "WidgetService" or "ShellExperienceHost" or "ShellHost" ||
@@ -1010,6 +1013,7 @@ public sealed class DesktopHost : IDisposable
         public const long WsExToolWindow = 0x00000080L;
         public const long WsExLayered = 0x00080000L;
         public const long WsExNoActivate = 0x08000000L;
+        public const uint LwaAlpha = 0x00000002;
         public const uint DwmwaExtendedFrameBounds = 9;
         public const uint DwmwaCloaked = 14;
         public const uint SwpNoActivate = 0x0010;
@@ -1045,6 +1049,9 @@ public sealed class DesktopHost : IDisposable
         [DllImport("user32.dll")]
         [return: MarshalAs(UnmanagedType.Bool)]
         internal static extern bool GetCursorPos(out PixelPoint point);
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool GetLayeredWindowAttributes(IntPtr handle, out uint key, out byte alpha, out uint flags);
         [DllImport("dwmapi.dll")]
         internal static extern int DwmGetWindowAttribute(IntPtr handle, uint attribute, out int value, int size);
         [DllImport("dwmapi.dll")]
@@ -1081,6 +1088,19 @@ public sealed class DesktopHost : IDisposable
         internal static bool IsPowerConstrained() =>
             GetSystemPowerStatus(out var status) &&
             (status.AcLineStatus == 0 || status.SystemStatusFlag == 1 || (status.BatteryFlag & 0x04) != 0);
+
+        // Overlays such as NVIDIA's keep an invisible window over the whole display, even when
+        // nothing is showing. Like Snowy's own layer, a layered window that lets clicks through
+        // or is fully transparent isn't one the user sees or uses: it neither hides snow nor
+        // collects it. Windows that draw per-pixel alpha can't report a constant opacity, so
+        // only the click-through style identifies those.
+        internal static bool IsPassThroughOverlay(IntPtr handle, long exStyle)
+        {
+            if ((exStyle & WsExLayered) == 0) return false;
+            if ((exStyle & WsExTransparent) != 0) return true;
+            return GetLayeredWindowAttributes(handle, out _, out var alpha, out var flags) &&
+                (flags & LwaAlpha) != 0 && alpha == 0;
+        }
 
         internal static string ClassName(IntPtr handle)
         {
