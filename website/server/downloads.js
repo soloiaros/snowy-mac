@@ -2,8 +2,8 @@
 // paid download checkout, so they are never shipped in the static site.
 export const DOWNLOADS = Object.freeze({
   download: "https://github.com/soloiaros/snowy-mac/releases/latest/download/Snowy-macOS-arm64.dmg",
-  "windows-x64": "https://github.com/soloiaros/snowy-mac/releases/download/windows-v0.1.4.0/Snowy-Setup-x64.exe",
-  "windows-arm64": "https://github.com/soloiaros/snowy-mac/releases/download/windows-v0.1.4.0/Snowy-Setup-arm64.exe",
+  "windows-x64": "https://github.com/soloiaros/snowy-mac/releases/download/windows-v0.1.5.0/Snowy-Setup-x64.exe",
+  "windows-arm64": "https://github.com/soloiaros/snowy-mac/releases/download/windows-v0.1.5.0/Snowy-Setup-arm64.exe",
 });
 
 // A paid Mac checkout unlocks the DMG. A paid Windows checkout unlocks both
